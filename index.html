@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#10243a">
+<link rel="manifest" href="manifest.webmanifest">
+<title>GAME KG</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#86c9ef;font-family:Arial,sans-serif;touch-action:none}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;top:12px;left:12px;color:white;text-shadow:0 2px 4px #000;font-weight:bold;font-size:18px}
+#help{position:fixed;top:12px;right:12px;color:white;text-shadow:0 2px 4px #000;text-align:right;font-size:12px}
+.controls{position:fixed;bottom:22px;left:0;right:0;display:flex;justify-content:space-between;padding:0 22px;pointer-events:none}
+.controls button{pointer-events:auto;width:76px;height:76px;border:2px solid #ffffffaa;border-radius:50%;background:#10243acc;color:white;font-size:30px;font-weight:bold}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:#071827aa;color:white;text-align:center}
+.panel{background:#10243aee;border:1px solid #ffffff55;border-radius:18px;padding:24px;max-width:310px}
+.panel h1{margin:0 0 8px;font-size:32px}.panel p{line-height:1.4}
+.panel button{border:0;border-radius:12px;padding:14px 26px;background:#ffd447;color:#172333;font-size:18px;font-weight:bold}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">GAME KG<br><span id="score">Счёт: 0</span></div>
+<div id="help">🏔️ Кыргызстан<br>← → или кнопки</div>
+<div class="controls"><button id="left">◀</button><button id="right">▶</button></div>
+<div id="start"><div class="panel"><h1>GAME KG</h1><p>3D-гонка по горной дороге Кыргызстана.<br>Уклоняйся от машин и набирай очки!</p><button id="play">Играть</button></div></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,dpr,player=0,traffic=[],score=0,speed=5,playing=false,last=0,spawn=0;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+function roadY(t){return H*.43+t*t*H*.58}
+function roadX(t){return W/2+Math.sin(t*2.5)*W*.07}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  let sky=ctx.createLinearGradient(0,0,0,H*.55);sky.addColorStop(0,'#68b9ed');sky.addColorStop(1,'#e0f5ff');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H*.58);
+  // distant Kyrgyz mountains
+  ctx.fillStyle='#7899a1';ctx.beginPath();ctx.moveTo(0,H*.48);
+  for(let x=0;x<=W+40;x+=40)ctx.lineTo(x,H*(.26+Math.abs(Math.sin(x*.013))*0.18));
+  ctx.lineTo(W,H*.58);ctx.lineTo(0,H*.58);ctx.fill();
+  ctx.fillStyle='#eaf7fb';for(let x=0;x<W;x+=95){let y=H*(.28+Math.abs(Math.sin(x*.013))*.18);ctx.beginPath();ctx.moveTo(x,y+18);ctx.lineTo(x+16,y-9);ctx.lineTo(x+33,y+18);ctx.fill()}
+  ctx.fillStyle='#4f9b55';ctx.fillRect(0,H*.48,W,H*.52);
+  // road trapezoid
+  let topY=H*.43,bottomY=H*1.1,topW=W*.12,botW=W*.82;
+  ctx.fillStyle='#333b43';ctx.beginPath();ctx.moveTo(W/2-topW,topY);ctx.lineTo(W/2+topW,topY);ctx.lineTo(W/2+botW,bottomY);ctx.lineTo(W/2-botW,bottomY);ctx.fill();
+  // road edges and center dashes
+  for(let i=0;i<18;i++){let t=((i/18+((performance.now()/900)%1))%1),y=roadY(t),x=roadX(t),half=W*(.12+.70*t);ctx.strokeStyle='#f4f0cf';ctx.lineWidth=2+t*5;ctx.beginPath();ctx.moveTo(x-half,y);ctx.lineTo(x-half*.96,y+Math.max(3,t*15));ctx.moveTo(x+half,y);ctx.lineTo(x+half*.96,y+Math.max(3,t*15));ctx.stroke();
+    if(i%2===0){ctx.strokeStyle='#f7e9a8';ctx.lineWidth=1+t*5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+8+t*35);ctx.stroke()}}
+  // roadside trees
+  for(let i=0;i<12;i++){let t=((i/12+((performance.now()/2200)%1))%1),y=roadY(t),x=roadX(t),half=W*(.12+.70*t);for(let s of [-1,1]){let tx=x+s*(half+20+t*50),sz=8+t*30;ctx.fillStyle='#65452c';ctx.fillRect(tx-sz*.12,y-sz*.5,sz*.24,sz*.8);ctx.fillStyle='#145b37';ctx.beginPath();ctx.moveTo(tx,y-sz*1.8);ctx.lineTo(tx-sz*.7,y);ctx.lineTo(tx+sz*.7,y);ctx.fill()}}
+  // traffic
+  traffic.forEach(c=>{let t=c.z,y=roadY(t),x=roadX(t)+c.lane*W*(.12+.70*t),w=14+t*42,h=22+t*62;ctx.fillStyle=c.color;ctx.fillRect(x-w/2,y-h,w,h);ctx.fillStyle='#bce8f7';ctx.fillRect(x-w*.34,y-h*.78,w*.68,h*.25);ctx.fillStyle='#f8e7a2';ctx.fillRect(x-w*.4,y-h*.12,w*.18,h*.08);ctx.fillRect(x+w*.22,y-h*.12,w*.18,h*.08)});
+  // player's car
+  let px=W/2+player*W*.28,py=H*.83,pw=Math.min(76,W*.19),ph=pw*1.35;
+  ctx.fillStyle='#111';ctx.fillRect(px-pw*.42,py-ph*.55,pw*.18,ph*.3);ctx.fillRect(px+pw*.24,py-ph*.55,pw*.18,ph*.3);
+  ctx.fillStyle='#d92e32';ctx.beginPath();ctx.moveTo(px-pw*.5,py);ctx.lineTo(px-pw*.38,py-ph*.72);ctx.lineTo(px-pw*.22,py-ph);ctx.lineTo(px+pw*.22,py-ph);ctx.lineTo(px+pw*.38,py-ph*.72);ctx.lineTo(px+pw*.5,py);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#9de4f7';ctx.fillRect(px-pw*.25,py-ph*.82,pw*.5,ph*.22);ctx.fillStyle='#fff';ctx.fillRect(px-pw*.37,py-ph*.15,pw*.15,ph*.08);ctx.fillRect(px+pw*.22,py-ph*.15,pw*.15,ph*.08);
+}
+function frame(ts){if(!playing){draw();requestAnimationFrame(frame);return}let dt=Math.min((ts-last)/16,2);last=ts;spawn+=dt;if(spawn>48){traffic.push({z:.08,lane:([-0.55,0,.55][Math.floor(Math.random()*3)]),color:['#2875bd','#e6c23b','#e9e9e9'][Math.floor(Math.random()*3)]});spawn=0}
+traffic.forEach(c=>c.z+=.006*speed*dt);traffic=traffic.filter(c=>c.z<1.12);
+for(let c of traffic){if(c.z>.78&&c.z<.92&&Math.abs(c.lane-player*.75)<.22){playing=false;document.querySelector('#start').style.display='grid';document.querySelector('#start h1').textContent='Авария!';document.querySelector('#start p').textContent='Твой счёт: '+score+' . Попробуй ещё раз!';document.querySelector('#play').textContent='Заново'}}
+score+=Math.floor(dt);document.getElementById('score').textContent='Счёт: '+score;draw();requestAnimationFrame(frame)}
+function move(d){player=Math.max(-1,Math.min(1,player+d*.22))}
+document.getElementById('left').onpointerdown=()=>move(-1);document.getElementById('right').onpointerdown=()=>move(1);
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')move(-1);if(e.key==='ArrowRight'||e.key==='d')move(1)});
+document.getElementById('play').onclick=()=>{player=0;traffic=[];score=0;spawn=0;playing=true;last=performance.now();document.getElementById('start').style.display='none';requestAnimationFrame(frame)};
+requestAnimationFrame(frame);
+if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')) navigator.serviceWorker.register('./service-worker.js');
+</script>
+</body></html>
